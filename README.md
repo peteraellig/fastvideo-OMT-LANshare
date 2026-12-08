@@ -8,6 +8,6 @@ You’ll need a Windows PC with an NVIDIA GPU or Intel graphics with Quick Sync.
 
 ![fastvideo OMT LANshare on Windows](images/main.png)
 
-![fastvideo OMT LANshare on iPad](images/ipad.PNG)
-
-![fastvideo OMT LANshare on iPhone](images/iphone.PNG)
+| iPad | iPhone |
+| :---: | :---: |
+| <img src="images/ipad.PNG" alt="fastvideo OMT LANshare on iPad" width="320"> | <img src="images/iphone.PNG" alt="fastvideo OMT LANshare on iPhone" width="111"> |
