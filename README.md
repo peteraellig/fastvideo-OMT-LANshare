@@ -1,4 +1,4 @@
-# fastvideo OMT LANshare
+# fastvideo OMT LANshare 0.1.0.17
 
 There are still very few OMT players, and NDI apps for tablets and phones are rare. fastvideo OMT LANshare lets you watch OMT and NDI sources directly in a browser on your tablet, mobile-phone, or another computer with a browser. No app is required.
 
