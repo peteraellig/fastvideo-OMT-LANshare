@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FastVideo OMT LANshare · Setup</title>
+<meta name="theme-color" content="#111923">
+<link rel="icon" type="image/png" href="/static/icon.png">
+<link rel="apple-touch-icon" href="/static/icon.png">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="setup">
+<main>
+  <header>
+    <h1><img class="wordmark" src="/static/wordmark.png" alt="FastVideo OMT LANshare"></h1>
+    <div class="info">
+      <div class="credit"><span id="version"></span><span>Peter Aellig</span></div>
+      <time id="clock" aria-label="Time of this device"></time>
+    </div>
+  </header>
+  <div class="card">
+    <p class="muted">Open on the iPad to watch any OMT or NDI source on the same network:</p>
+    <div id="addresses"></div>
+  </div>
+  <div class="card">
+  <p>
+    <label>Name <input id="name" type="text" maxlength="32" autocapitalize="off" spellcheck="false">.local</label>
+    <label>Port <input id="port" type="number" min="80" max="65535" inputmode="numeric"></label>
+    <button id="saveAddress">Apply</button>
+    <button id="firewall">Open firewall…</button>
+    <span id="firewallState"></span>
+  </p>
+  </div>
+  <div class="card">
+  <p>
+    <label>Picture size (max.)
+      <select id="size"><option>720p</option><option>1080p</option><option>UHD</option></select>
+    </label>
+    <label>Codec
+      <select id="codec"><option value="h264">H.264</option><option value="h265">H.265</option></select>
+    </label>
+    <label>Bandwidth
+      <select id="bandwidth"><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option></select>
+    </label>
+    <span id="rate" class="muted"></span>
+  </p>
+  </div>
+  <p id="message"></p>
+  <div class="card"><p class="row"><span id="sourceCount">Searching for sources…</span>
+    <button id="showSources" disabled>Show</button></p></div>
+  <div class="card"><p id="status"></p></div>
+  <p><a href="/">Watch on this PC</a></p>
+  <p class="credits">OMT: Open Media Transport &middot; Video: FFmpeg (LGPL) &middot; <a href="https://ndi.video/" target="_blank" rel="noopener">NDI&reg;</a> is a registered trademark of Vizrt NDI AB.
+    NDI needs the NDI Runtime or NDI Tools on this PC (<a href="https://ndi.video/tools/" target="_blank" rel="noopener">ndi.video/tools</a>).</p>
+</main>
+<dialog id="sourceWindow"><div class="inner">
+  <div class="row"><b id="sourceTitle">Sources</b><button id="closeSources">Close</button></div>
+  <div id="sourceList"></div>
+  <p id="sourceNotes" class="muted"></p>
+</div></dialog>
+<script src="/static/clock.js"></script>
+<script src="/static/setup.js"></script>
+</body>
+</html>

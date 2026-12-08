@@ -1,0 +1,4 @@
+bin/
+*.log
+installer/output/
+server/*.syso

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>FastVideo OMT LANshare</title>
+<meta name="apple-mobile-web-app-title" content="LANshare">
+<meta name="theme-color" content="#111923">
+<link rel="icon" type="image/png" href="/static/icon.png">
+<link rel="apple-touch-icon" href="/static/icon.png">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main id="list">
+  <header>
+    <h1><img class="wordmark" src="/static/wordmark.png" alt="FastVideo OMT LANshare"></h1>
+    <div class="info">
+      <div class="credit"><span id="version"></span><span>Peter Aellig</span></div>
+      <time id="clock" aria-label="Time of this device"></time>
+    </div>
+  </header>
+  <div id="sources"></div>
+  <p id="listMessage">Searching for sources…</p>
+  <button id="refresh">Refresh</button>
+  <a id="setupLink" href="/setup" hidden>Setup</a>
+  <p class="credits">OMT: Open Media Transport &middot; Video: FFmpeg (LGPL) &middot; <a href="https://ndi.video/" target="_blank" rel="noopener">NDI&reg;</a> is a registered trademark of Vizrt NDI AB</p>
+</main>
+
+<section id="player" hidden>
+  <video id="video" autoplay playsinline></video>
+  <p id="message"></p>
+  <button id="unmute" hidden>Tap for sound</button>
+  <div id="bar">
+    <div class="side">
+    <button id="back">Sources</button>
+    <span id="name"></span>
+    </div>
+    <div class="brand">
+      <img src="/static/wordmark.png" alt="FastVideo OMT LANshare">
+      <div class="credit"><span id="barVersion"></span><span>Peter Aellig</span></div>
+    </div>
+    <div class="side end">
+    <label>Audio
+      <select id="audio">
+        <optgroup label="Stereo pair">
+          <option value="p1">1 / 2</option><option value="p3">3 / 4</option>
+          <option value="p5">5 / 6</option><option value="p7">7 / 8</option>
+        </optgroup>
+        <optgroup label="One channel on both sides">
+          <option value="m1">Channel 1</option><option value="m2">Channel 2</option>
+          <option value="m3">Channel 3</option><option value="m4">Channel 4</option>
+          <option value="m5">Channel 5</option><option value="m6">Channel 6</option>
+          <option value="m7">Channel 7</option><option value="m8">Channel 8</option>
+        </optgroup>
+      </select>
+    </label>
+    <span id="info"></span>
+    <button id="fullscreen">Full screen</button>
+    </div>
+  </div>
+</section>
+<script src="/static/clock.js"></script>
+<script src="/static/viewer.js"></script>
+</body>
+</html>

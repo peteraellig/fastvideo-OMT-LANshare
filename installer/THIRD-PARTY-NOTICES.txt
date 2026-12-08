@@ -1,0 +1,11 @@
+NDI (R) is a registered trademark of Vizrt NDI AB. https://ndi.video/
+The NDI runtime is not bundled. Install NDI Runtime / NDI Tools separately.
+
+Bundled components:
+- Open Media Transport libomt / libvmx (MIT), see OMT-LICENSE.txt
+- FFmpeg, LGPL shared build (avcodec, avutil, swresample as replaceable DLLs), see FFmpeg-LICENSE.txt,
+  https://ffmpeg.org/
+- libopus (BSD 3-Clause, Xiph.Org Foundation and others), https://opus-codec.org/license/
+- Go and the Go modules (Pion and others), see the *-LICENSE.txt files
+- Microsoft WebView2 loader (inside fvb.exe, through go-webview2); the WebView2 runtime is part of Windows 11
+- Microsoft Visual C++ runtime (redistributable files of Visual Studio)
