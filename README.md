@@ -10,7 +10,7 @@ Install fastvideo OMT LANshare on a Windows PC on the same network as your OMT a
 
 You’ll need a Windows PC with an NVIDIA GPU or Intel graphics with Quick Sync. For NDI sources, you’ll also need the free NDI Tools. fastvideo OMT LANshare is designed for use on your own local network only.  
 
-* The program ran on an i9 with an NVIDIA 4080 GPU.
+<sub>* The program ran on an i9 with an NVIDIA 4080 GPU.</sub>
  
 ![fastvideo OMT LANshare on Windows](images/main.png)
 
