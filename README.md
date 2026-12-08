@@ -6,11 +6,11 @@ There are still very few OMT players, and NDI apps for tablets and phones are ra
 
 [Download the Windows x64 installer (version 0.1.0.12)](https://github.com/peteraellig/fastvideo-OMT-LANshare/releases/download/v0.1.0.12/fastvideo-OMT-LANshare-Setup-0.1.0.12.exe) · [Latest release](https://github.com/peteraellig/fastvideo-OMT-LANshare/releases/latest)
 
-Install fastvideo OMT LANshare on a Windows PC on the same network as your OMT and NDI sources. On any device connected to that network, open the address shown by the program (for example, `http://fastvideo.local:8895`) and select a source. Video plays almost live, with about 40 ms of delay* (two frames at 50 fps). Several devices can watch at the same time, even when tuned to the same source. Each viewer can choose their own audio channels.
-
+Install fastvideo OMT LANshare on a Windows PC on the same network as your OMT and NDI sources. On any device connected to that network, open the address shown by the program (for example, `http://fastvideo.local:8895`) and select a source. Video plays almost live, with about 40 ms of delay* (two frames at 50 fps). Several devices can watch at the same time, even when tuned to the same source. Each viewer can choose their own audio channels.  
+<sub>* The program ran on an i9 with an NVIDIA 4080 GPU.</sub>  
 You’ll need a Windows PC with an NVIDIA GPU or Intel graphics with Quick Sync. For NDI sources, you’ll also need the free NDI Tools. fastvideo OMT LANshare is designed for use on your own local network only.  
 
-<sub>* The program ran on an i9 with an NVIDIA 4080 GPU.</sub>
+
  
 ![fastvideo OMT LANshare on Windows](images/main.png)
 
