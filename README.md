@@ -2,6 +2,10 @@
 
 There are still very few OMT players, and NDI apps for tablets and phones are rare. fastvideo OMT LANshare lets you watch OMT and NDI sources directly in a browser on your iPad, phone, or another computer. No app is required.
 
+## Download
+
+[Download the Windows x64 installer (version 0.1.0.12)](https://github.com/peteraellig/fastvideo-OMT-LANshare/releases/download/v0.1.0.12/fastvideo-OMT-LANshare-Setup-0.1.0.12.exe) · [Latest release](https://github.com/peteraellig/fastvideo-OMT-LANshare/releases/latest)
+
 Install fastvideo OMT LANshare on a Windows PC on the same network as your OMT and NDI sources. On any device connected to that network, open the address shown by the program (for example, `http://fastvideo.local:8895`) and select a source. Video plays almost live, with about 40 ms of delay (two frames at 50 fps). Several devices can watch at the same time, even when tuned to the same source. Each viewer can choose their own audio channels.
 
 You’ll need a Windows PC with an NVIDIA GPU or Intel graphics with Quick Sync. For NDI sources, you’ll also need the free NDI Tools. fastvideo OMT LANshare is designed for use on your own local network.
@@ -11,3 +15,31 @@ You’ll need a Windows PC with an NVIDIA GPU or Intel graphics with Quick Sync.
 | iPad | iPhone |
 | :---: | :---: |
 | <img src="images/ipad.PNG" alt="fastvideo OMT LANshare on iPad" width="320"> | <img src="images/iphone.PNG" alt="fastvideo OMT LANshare on iPhone" width="111"> |
+
+## How it works
+
+The Windows PC discovers OMT and NDI sources on the LAN. When a viewer selects a source, the native C++ component receives the feed and encodes the video on the GPU. The Go server streams it to the browser over WebRTC. Viewers watching the same source share one video encode.
+
+- **Video settings on the PC.** Choose H.264 or H.265, a maximum output size of 720p, 1080p or UHD, and a low, normal or high bandwidth setting. Smaller sources keep their original size.
+- **Audio selection in the browser.** Each viewer can listen to a stereo pair (1/2, 3/4, 5/6 or 7/8) or play one of the eight input channels through both speakers.
+
+## Build from source
+
+On 64-bit Windows, install Go 1.27 or later and Visual Studio or Visual Studio Build Tools with the **Desktop development with C++** workload and the Windows SDK.
+
+From the repository root, run the following in PowerShell. The first command downloads the Go dependencies into the local module cache. The build script then compiles the C++ and Go components, runs the Go tests and checks the server with `go vet`.
+
+```powershell
+go -C server mod download all
+.\Build.ps1 -Go (Get-Command go.exe).Source
+```
+
+The build writes the server (`fvb.exe`), the media worker (`fvb-media.exe`) and their runtime libraries to `bin\`. Run `.\Start.cmd` to open the application.
+
+### Build the Windows installer
+
+Install Inno Setup 6 or 7 in its default location. From the repository root, run the packaging script in PowerShell. It rebuilds the application and writes the versioned setup executable to `installer\output\`.
+
+```powershell
+.\installer\Build-Installer.ps1 -Go (Get-Command go.exe).Source
+```
