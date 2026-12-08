@@ -1,10 +1,10 @@
-# fastvideo OMT LANshare 0.1.0.17
+# fastvideo OMT LANshare 0.1.0.18
 
 There are still very few OMT players, and NDI apps for tablets and phones are rare. fastvideo OMT LANshare lets you watch OMT and NDI sources directly in a browser on your tablet, mobile-phone, or another computer with a browser. No app is required.
 
 ## Download
 
-[Download the Windows x64 installer (version 0.1.0.17)](https://github.com/peteraellig/fastvideo-OMT-LANshare/releases/download/v0.1.0.17/fastvideo-OMT-LANshare-Setup-0.1.0.17.exe) · [Latest release](https://github.com/peteraellig/fastvideo-OMT-LANshare/releases/latest) · [Changelog](CHANGELOG.txt)
+[Download the Windows x64 installer (version 0.1.0.18)](https://github.com/peteraellig/fastvideo-OMT-LANshare/releases/download/v0.1.0.18/fastvideo-OMT-LANshare-Setup-0.1.0.18.exe) · [Latest release](https://github.com/peteraellig/fastvideo-OMT-LANshare/releases/latest) · [Changelog](CHANGELOG.txt)
 
 Install fastvideo OMT LANshare on a Windows PC on the same network as your OMT and NDI sources. On any device connected to that network, open the address shown by the program (for example, `http://fastvideo.local:8895`) and select a source. Video plays almost live, with about 40 ms of delay* (two frames at 50 fps). Several devices can watch at the same time, even when tuned to the same source. Each viewer can choose their own audio channels.  
 <sub>* The program ran on an i9 Laptop with an NVIDIA 4080 GPU, in a WiFi6 Network.</sub>  

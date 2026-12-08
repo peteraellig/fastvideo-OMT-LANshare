@@ -1,3 +1,9 @@
+fastvideo OMT LANshare 0.1.0.18
+Changes since 0.1.0.17
+
+- Added a short description below the logo in the setup window and shortened the text beside the viewer address.
+- Updated the Windows and iPad screenshots in the README.
+
 fastvideo OMT LANshare 0.1.0.17
 Changes since 0.1.0.12
 

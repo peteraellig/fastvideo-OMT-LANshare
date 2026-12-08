@@ -114,7 +114,8 @@ input#name { width: 10em; margin-right: 2px; }
 /* Setup page (program window): everything without scrolling. Controls only as high as the text;
    the iPad page keeps its large touch targets. */
 .setup main { padding-top: 12px; padding-bottom: 8px; }
-.setup header { margin-bottom: 12px; }
+.setup header { margin-bottom: 18px; row-gap: 10px; }
+.tagline { flex-basis: 100%; margin: 0; font-size: 17px; line-height: 1.4; color: var(--text); }
 .setup button, .setup select, .setup input { min-height: 0; padding: 3px 10px; border-radius: 6px; }
 .setup .card { padding: 10px 16px; margin-bottom: 10px; }
 .setup .card p { margin-bottom: 6px; }
