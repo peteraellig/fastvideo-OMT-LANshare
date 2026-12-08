@@ -52,8 +52,7 @@ Install Inno Setup 6 or 7 in its default location. From the repository root, run
 The **Codec** setting selects H.264 High Profile or H.265 Main Profile. On iPad, H.265 playback requires Safari 18 or later.
 
 - **GPU processing.** Colour conversion, deinterlacing and scaling run on the GPU. NVIDIA GPUs encode with NVENC, and Intel GPUs encode with Quick Sync.
-- **Low latency.** Both encoders disable B-frames. NVENC uses ultra-low-latency tuning with zero-latency mode enabled. Quick Sync uses low-delay bitrate control with lookahead disabled. These settings help keep the delay* around 40 ms, or two frames at 50 fps. Actual latency also depends on the network and the playback device.
-  <sub>* The program ran on an i9 with an NVIDIA 4080 GPU.</sub>  
+- **Low latency.** Both encoders disable B-frames. NVENC uses ultra-low-latency tuning with zero-latency mode enabled. Quick Sync uses low-delay bitrate control with lookahead disabled. These settings help keep the delay* around 40 ms, or two frames at 50 fps. Actual latency also depends on the network and the playback device.   <sub>* The program ran on an i9 with an NVIDIA 4080 GPU, in a WiFi6 Network.</sub>    
 - **Keyframes.** The encoder schedules a keyframe roughly every 60 seconds to save bandwidth. When a viewer connects or a browser reports that it needs a fresh picture after packet loss, the server requests a keyframe so playback can start or recover promptly.
 
 ### Video bitrate
