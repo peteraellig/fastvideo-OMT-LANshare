@@ -127,3 +127,12 @@ input#name { width: 10em; margin-right: 2px; }
 #firewallState { display: block; }
 .credits { margin: 18px 0 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
 .setup .credits { margin-top: 10px; }
+/* Footer with the computer's load, at the bottom of the window. */
+body.setup { min-height: 100vh; display: flex; flex-direction: column; }
+.setup main { width: 100%; }
+.system { width: 100%; max-width: 760px; margin: auto auto 0; padding: 6px max(16px, env(safe-area-inset-left)) 8px;
+  font-size: 12px; line-height: 1.5; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.system div { overflow: hidden; text-overflow: ellipsis; }
+/* Fixed boxes, wide enough for the largest value (100, 128.0, 999.9): digits never push the line around. */
+.system .n { display: inline-block; text-align: right; font-variant-numeric: tabular-nums; overflow: hidden; vertical-align: bottom; }
+.system .c3 { width: 3ch; } .system .c4 { width: 4.4ch; } .system .c5 { width: 4.4ch; }

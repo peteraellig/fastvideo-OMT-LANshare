@@ -19,6 +19,7 @@ function show(data) {
     if (document.activeElement !== $(key)) $(key).value = data[key];
   if (!edited) { $('name').value = data.name; $('port').value = data.port; }
   current = data;
+  if (data.system) showSystem(data.system);
   const mbit = `up to ${round(data.mbit)} Mbit/s per viewer`;
   $('rate').textContent = mbit;
   // Each choice shows what it sends with the size and codec in use, e.g. "Low (2 Mbit/s · 50 %)".
@@ -36,6 +37,28 @@ function show(data) {
     const output = source.size ? source.size.join('×') : '…';
     return `${source.name}${source.proxy ? ' (proxy)' : ''}: ${source.viewers} viewer(s), ${input} → ${output}, ${source.fps} fps`;
   }).join('\n') || 'No viewers';
+}
+
+// Footer: load of this computer, every value in a fixed-width box so nothing moves.
+function showSystem(s) {
+  const set = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+  const gb = bytes => (bytes / 2 ** 30).toFixed(1), mbit = value => value.toFixed(1), percent = value => value.toFixed(0);
+  const measured = (id, text) => set(id, s.valid ? text : '–');
+  measured('cpu', percent(s.cpu));
+  measured('cpuOwn', percent(s.cpuOwn));
+  measured('netOut', mbit(s.netOut));
+  measured('netIn', mbit(s.netIn));
+  measured('netOwn', mbit(s.netOwn));
+  set('ramUsed', gb(s.ramUsed));
+  set('ramTotal', gb(s.ramTotal));
+  set('ramOwn', gb(s.ramOwn));
+  set('cpuName', s.cpuName.replace(/\((R|TM)\)/g, '').replace(/\s+CPU\b.*$|\s+@.*$/, '').trim());
+  $('gpuPart').hidden = !s.gpuName;
+  if (s.gpuName) {
+    set('gpuName', s.gpuName.replace(/^NVIDIA\s+(GeForce\s+)?/i, ''));
+    set('gpu', s.gpu >= 0 ? String(s.gpu) : '–');
+    set('encoder', s.encoder >= 0 ? String(s.encoder) : '–');
+  }
 }
 
 // Rebuilt only when the addresses change, so a "Copied" stays visible through the polling.

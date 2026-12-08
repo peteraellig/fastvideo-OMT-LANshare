@@ -33,6 +33,12 @@
   <p class="credits">OMT: Open Media Transport &middot; Video: FFmpeg (LGPL) &middot; <a href="https://ndi.video/" target="_blank" rel="noopener">NDI&reg;</a> is a registered trademark of Vizrt NDI AB.
     NDI needs the NDI Runtime or NDI Tools on this PC (<a href="https://ndi.video/tools/" target="_blank" rel="noopener">ndi.video/tools</a>).</p>
 </main>
+<footer class="system" aria-label="Load of this computer">
+  <div>CPU <span class="n c3" id="cpu">–</span> % <span class="own">(LANshare <span class="n c3" id="cpuOwn">–</span> %)</span>
+    · RAM <span class="n c4" id="ramUsed">–</span> / <span id="ramTotal">–</span> GB <span class="own">(LANshare <span class="n c4" id="ramOwn">–</span> GB)</span>
+    · Network ↑<span class="n c5" id="netOut">–</span> ↓<span class="n c5" id="netIn">–</span> Mbit/s <span class="own">(LANshare ↑<span class="n c5" id="netOwn">–</span>)</span></div>
+  <div><span id="cpuName"></span><span id="gpuPart" hidden> · <span id="gpuName"></span> · GPU <span class="n c3" id="gpu">–</span> % · NVENC <span class="n c3" id="encoder">–</span> %</span></div>
+</footer>
 <dialog id="sourceWindow"><div class="inner">
   <div class="row"><b class="title" id="sourceTitle">Sources</b><button id="closeSources">Close</button></div>
   <div id="sourceList"></div>

@@ -1,3 +1,10 @@
+fastvideo OMT LANshare 0.1.0.19
+Changes since 0.1.0.18
+
+- The setup window footer now shows CPU and RAM usage, network traffic
+  (total and LANshare), and GPU and NVENC usage where available.
+- Updated the main Windows screenshot in the README.
+
 fastvideo OMT LANshare 0.1.0.18
 Changes since 0.1.0.17
 

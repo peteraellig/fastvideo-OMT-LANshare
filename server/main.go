@@ -142,6 +142,7 @@ type server struct {
 	settings settings
 	channels map[string]*channel
 	viewers  map[string]*viewer
+	system   *systemSampler // load of the computer for the footer
 
 	listMu  sync.Mutex
 	sources []source
@@ -527,7 +528,7 @@ func (s *server) overview() map[string]any {
 	return map[string]any{"version": version, "size": s.settings.Size, "codec": s.settings.Codec, "bandwidth": s.settings.Bandwidth,
 		"fps": s.settings.FPS, "rates": s.settings.Rates, "bandwidthMbit": s.settings.bandwidthMbit(), "defaultRates": defaultRates, "minRate": minRate, "maxRate": maxRate,
 		"mbit": float64(s.settings.bitrate()) / 1e6, "port": s.settings.Port,
-		"name": s.settings.Name, "firewall": open, "addresses": addresses(s.settings), "active": active}
+		"name": s.settings.Name, "firewall": open, "addresses": addresses(s.settings), "active": active, "system": s.system.stats()}
 }
 
 func (s *server) routes() http.Handler {
@@ -675,12 +676,14 @@ func run(port int, open bool) error {
 	}
 	defer logFile.Close()
 	log.SetOutput(io.MultiWriter(logFile, os.Stderr)) // the file first: there is no console
-	if err = killChildrenOnExit(); err != nil {
+	job, err := killChildrenOnExit()
+	if err != nil {
 		log.Printf("Media processes are not tied to this program: %v", err)
+		job = 0
 	}
 	settingsFile := filepath.Join(data, "settings.json")
 	s := &server{media: media, settingsFile: settingsFile, settings: loadSettings(settingsFile),
-		channels: map[string]*channel{}, viewers: map[string]*viewer{}}
+		channels: map[string]*channel{}, viewers: map[string]*viewer{}, system: startSystemSampler(job)}
 	if port != 0 {
 		s.settings.Port = port
 	}

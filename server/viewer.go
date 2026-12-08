@@ -157,6 +157,7 @@ func (v *viewer) sendVideo(pacer *videoPacer) {
 				if err != nil {
 					return
 				}
+				sentBytes.Add(uint64(len(payload) + packetOverhead))
 			}
 			v.clock.set(v.ssrc[0], timestamp, f.ntp)
 		}
@@ -175,6 +176,7 @@ func (v *viewer) sendAudio() {
 			if v.audio.WriteRTP(&rtp.Packet{Header: rtp.Header{Version: 2, SequenceNumber: sequence, Timestamp: timestamp}, Payload: a.payload}) != nil {
 				return
 			}
+			sentBytes.Add(uint64(len(a.payload) + packetOverhead))
 			v.clock.set(v.ssrc[1], timestamp, a.ntp)
 		}
 	}
