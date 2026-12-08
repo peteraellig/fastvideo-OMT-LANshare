@@ -6,6 +6,8 @@
 //   kind 1 audio, interleaved float32 of all source channels (at most 8), pts in 1/48000 s
 //   kind 2 picture format as JSON
 // stdin: "keyframe", "stop"; end of input ends the process.
+// Optional after BITRATE: MAXFPS (0 = source rate; otherwise every n-th picture so that the rate is at most
+// MAXFPS, e.g. 50 -> 25) and "proxy" (suggests low quality to an OMT sender).
 #define NOMINMAX
 #include <Windows.h>
 #include <io.h>
@@ -74,19 +76,21 @@ int main(int argc,char** argv){try{
     }
     if(first=="--list-ndi"){ndi::Runtime runtime;for(const auto& name:ndi::findNdiSources(runtime,2))std::cout<<name<<"\n";return 0;}
     if(first=="--test-sender")return testSender(argc>2?std::stoi(argv[2]):60,argc>3?std::stoi(argv[3]):1920,argc>4?std::stoi(argv[4]):1080,argc>5?std::stoi(argv[5]):50,argc>6&&std::string(argv[6])=="interlaced");
-    if(argc<6)throw std::runtime_error("Usage: fvb-media SOURCE h264|hevc MAXWIDTH MAXHEIGHT BITRATE");
+    if(argc<6)throw std::runtime_error("Usage: fvb-media SOURCE h264|hevc MAXWIDTH MAXHEIGHT BITRATE [MAXFPS [proxy]]");
     const std::string codec=argv[2];
     const int maxWidth=std::stoi(argv[3]),maxHeight=std::stoi(argv[4]),bitrate=std::stoi(argv[5]);
-    if((codec!="h264"&&codec!="hevc")||maxWidth<160||maxWidth>3840||maxHeight<90||maxHeight>2160||bitrate<100000||bitrate>80000000)throw std::runtime_error("Invalid output configuration");
+    const int maxFps=argc>6?std::stoi(argv[6]):0;const bool proxy=argc>7&&std::string(argv[7])=="proxy";
+    if((codec!="h264"&&codec!="hevc")||maxWidth<160||maxWidth>3840||maxHeight<90||maxHeight>2160||bitrate<100000||bitrate>80000000||maxFps<0||maxFps>120)throw std::runtime_error("Invalid output configuration");
     _setmode(_fileno(stdout),_O_BINARY);
     std::thread([]{std::string s;while(std::getline(std::cin,s)){if(s=="keyframe")forceKey=true;if(s=="stop")break;}running=false;}).detach();
 
     std::unique_ptr<MediaInput> receiver;
     if(first.starts_with("ndi://"))receiver=std::make_unique<NdiInput>(first.substr(6).c_str());
-    else receiver=std::make_unique<OmtInput>(argv[1]);
+    else receiver=std::make_unique<OmtInput>(argv[1],proxy?OMTQuality_Low:OMTQuality_Default);
 
     std::unique_ptr<GpuVideo> gpu;
     int sw=0,sh=0,rn=0,rd=0,cs=-1;bool interlaced=false;
+    int every=1;int64_t picture=0; // MAXFPS: only every n-th output picture (field or frame) is encoded
     SourceClock sourceClock;int64_t lastPts=-1;auto lastFrame=std::chrono::steady_clock::now();
     struct Pending{int64_t pts;std::chrono::steady_clock::time_point due;};std::optional<Pending> pending; // second field
     auto output=[](const uint8_t* p,size_t n,int64_t t,bool key){emit(0,key,0,t,p,n);};
@@ -108,21 +112,34 @@ int main(int argc,char** argv){try{
             if(!gpu||sw!=f->Width||sh!=f->Height||rn!=f->FrameRateN||rd!=f->FrameRateD||cs!=f->ColorSpace||interlaced!=isInterlaced){
                 gpu.reset();sw=f->Width;sh=f->Height;rn=f->FrameRateN;rd=f->FrameRateD;cs=f->ColorSpace;interlaced=isInterlaced;
                 int width=0,height=0;outputSize(sw,sh,maxWidth,maxHeight,width,height);
-                gpu=std::make_unique<GpuVideo>(sw,sh,width,height,format.outputN(),rd,bitrate,cs,codec=="hevc"?"hevc_auto":"h264_auto","p4");
+                every=1;picture=0;
+                if(maxFps>0)while(double(format.outputN())/(double(rd)*every)>maxFps+0.5)++every;
+                gpu=std::make_unique<GpuVideo>(sw,sh,width,height,format.outputN(),rd*every,bitrate,cs,codec=="hevc"?"hevc_auto":"h264_auto","p4");
                 forceKey=true;
                 const std::string info="{\"width\":"+std::to_string(sw)+",\"height\":"+std::to_string(sh)+",\"fps\":"+std::to_string(double(format.outputN())/rd)
                     +",\"interlaced\":"+(interlaced?"true":"false")+",\"out_width\":"+std::to_string(width)+",\"out_height\":"+std::to_string(height)+"}";
                 emit(2,false,0,0,info.data(),info.size());
-                std::cerr<<"GPU "<<gpu->adapterName<<" "<<sw<<"x"<<sh<<(interlaced?"i":"p")<<" -> "<<width<<"x"<<height<<" "<<codec<<"\n";
+                std::cerr<<"GPU "<<gpu->adapterName<<" "<<sw<<"x"<<sh<<(interlaced?"i":"p")<<" -> "<<width<<"x"<<height<<" "<<codec
+                    <<(every>1?" every "+std::to_string(every)+". picture":"")<<(interlaced&&every%2==0?" (fields woven)":"")<<(proxy?" proxy":"")<<"\n";
             }
             const double arrival=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
             if(!sourceClock.observe(f->Timestamp,arrival))continue;
             const int64_t pts=sourceClock.ticks(f->Timestamp,90000);if(pts<=lastPts)continue;lastPts=pts;
             const int parity=receiver->fieldParity();const int field=parity>=0?parity:(isInterlaced?0:-1);
             lastFrame=std::chrono::steady_clock::now();
-            gpu->encode((const uint8_t*)f->Data,f->Stride,pts,forceKey.exchange(false),output,field);
-            gpu->finish();
-            if(isInterlaced&&parity<0)pending=Pending{pts+format.fieldTicks(1),lastFrame+std::chrono::nanoseconds(int64_t(1000000000)*rd/format.outputN())};
+            const bool bothFields=isInterlaced&&parity<0; // one frame holds two output pictures
+            const bool firstOn=picture%every==0,secondOn=(picture+1)%every==0;picture+=bothFields?2:1;
+            // Half rate from a frame with both fields (50i -> 25): weave them into one full frame (as PsF) instead
+            // of one interpolated field, so still pictures keep all lines; motion shows combing.
+            const bool weave=bothFields&&every%2==0;
+            if(firstOn){
+                gpu->encode((const uint8_t*)f->Data,f->Stride,pts,forceKey.exchange(false),output,weave?-1:field);
+                gpu->finish();
+            }else if(bothFields&&secondOn){ // only the second field is due: it needs this frame uploaded
+                gpu->encode((const uint8_t*)f->Data,f->Stride,pts+format.fieldTicks(1),forceKey.exchange(false),output,1);
+                gpu->finish();
+            }
+            if(bothFields&&firstOn&&secondOn)pending=Pending{pts+format.fieldTicks(1),lastFrame+std::chrono::nanoseconds(int64_t(1000000000)*rd/format.outputN())};
         }else if(f->Type==OMTFrameType_Audio&&f->Codec==OMTCodec_FPA1&&f->SampleRate==48000&&f->Channels>=1&&f->Channels<=32&&f->SamplesPerChannel>0&&f->SamplesPerChannel<=24000&&f->Data&&int64_t(f->SamplesPerChannel)*f->Channels*4<=f->DataLength){
             if(!sourceClock.ready()||sourceClock.ticks(f->Timestamp,48000)<0)continue;
             const int n=f->SamplesPerChannel,channels=std::min(f->Channels,MAX_CHANNELS);const float* p=(const float*)f->Data; // planar

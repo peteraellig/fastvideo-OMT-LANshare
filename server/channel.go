@@ -45,7 +45,8 @@ type videoFrame struct {
 }
 
 type channel struct {
-	id, name, codec, size, bandwidth string
+	id, name, codec, encoding string // id: source and encoding; encoding: settings.encoding() it was started with
+	proxy                     bool   // the small picture (640x360)
 	cmd                   *exec.Cmd
 	stdin                 io.WriteCloser
 	audio                 chan audioBlock
@@ -64,10 +65,16 @@ type channel struct {
 	keyTimer *time.Timer
 }
 
-func startChannel(mediaExe, id, name, address, codec, size, bandwidth string, onDead func(*channel)) (*channel, error) {
+func startChannel(mediaExe, id, name, address string, current settings, onDead func(*channel)) (*channel, error) {
+	codec := current.Codec
 	mediaCodec := map[string]string{"h264": "h264", "h265": "hevc"}[codec]
-	s := sizes[size]
-	cmd := exec.Command(mediaExe, address, mediaCodec, strconv.Itoa(s.width), strconv.Itoa(s.height), strconv.Itoa(bitrate(codec, size, bandwidth)))
+	s := sizes[current.Size]
+	args := []string{address, mediaCodec, strconv.Itoa(s.width), strconv.Itoa(s.height), strconv.Itoa(current.bitrate()),
+		strconv.Itoa(frameRates[current.FPS])}
+	if current.Size == "proxy" {
+		args = append(args, "proxy") // the OMT sender is asked for low quality
+	}
+	cmd := exec.Command(mediaExe, args...)
 	hidden(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -84,7 +91,7 @@ func startChannel(mediaExe, id, name, address, codec, size, bandwidth string, on
 	if err = cmd.Start(); err != nil {
 		return nil, fmt.Errorf("media process: %w", err)
 	}
-	c := &channel{id: id, name: name, codec: codec, size: size, bandwidth: bandwidth, cmd: cmd, stdin: stdin,
+	c := &channel{id: id, name: name, codec: codec, encoding: current.encoding(), proxy: current.Size == "proxy", cmd: cmd, stdin: stdin,
 		audio: make(chan audioBlock, 256), done: make(chan struct{}), viewers: map[*viewer]bool{}}
 	errorsDone := make(chan struct{})
 	go func() {

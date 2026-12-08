@@ -2,21 +2,39 @@
 const $ = id => document.getElementById(id);
 let current = null, edited = false;
 
+const sizeNames = {proxy: 'Proxy 640×360', '720p': '720p', '1080p': '1080p', UHD: 'UHD'};
+const codecNames = {h264: 'H.264', h265: 'H.265'};
+const fpsNames = {source: 'source fps', 30: 'max. 25/30p'};
+const bandwidthNames = {low: 'low', normal: 'normal', high: 'high'};
+const bandwidthLabels = {low: 'Low', normal: 'Normal', high: 'High'};
+const bandwidthShares = {low: '50 %', normal: '', high: '175 %'};
+const round = value => Math.round(value * 10) / 10;
+const choices = ['size', 'codec', 'fps', 'bandwidth'];
+let ratesEdited = false;
+
 function show(data) {
   $('version').textContent = data.version;
   showAddresses(data.addresses);
-  for (const key of ['size', 'codec', 'bandwidth'])
+  for (const key of choices)
     if (document.activeElement !== $(key)) $(key).value = data[key];
   if (!edited) { $('name').value = data.name; $('port').value = data.port; }
   current = data;
-  $('rate').textContent = `up to ${data.mbit} Mbit/s per viewer`;
+  const mbit = `up to ${round(data.mbit)} Mbit/s per viewer`;
+  $('rate').textContent = mbit;
+  // Each choice shows what it sends with the size and codec in use, e.g. "Low (2 Mbit/s · 50 %)".
+  for (const option of $('bandwidth').options)
+    option.textContent = `${bandwidthLabels[option.value]} (${round(data.bandwidthMbit[option.value])} Mbit/s`
+      + `${bandwidthShares[option.value] ? ` · ${bandwidthShares[option.value]}` : ''})`;
+  $('summary').textContent = `${sizeNames[data.size]} · ${codecNames[data.codec]} · ${fpsNames[data.fps]} · `
+    + `${bandwidthNames[data.bandwidth]}: ${mbit}`;
+  showRates(data);
   $('firewallState').textContent = data.firewall ? `✓ Firewall: port ${data.port} is allowed`
     : `✗ Firewall: no rule for port ${data.port} yet`;
   $('firewallState').className = data.firewall ? 'open' : 'closed';
   $('status').textContent = data.active.map(source => {
     const input = source.input ? `${source.input.width}×${source.input.height}${source.input.scan ? 'i' : 'p'}` : '…';
     const output = source.size ? source.size.join('×') : '…';
-    return `${source.name}: ${source.viewers} viewer(s), ${input} → ${output}, ${source.fps} fps`;
+    return `${source.name}${source.proxy ? ' (proxy)' : ''}: ${source.viewers} viewer(s), ${input} → ${output}, ${source.fps} fps`;
   }).join('\n') || 'No viewers';
 }
 
@@ -83,6 +101,56 @@ $('showSources').onclick = () => { fillSources(); $('sourceWindow').showModal();
 $('closeSources').onclick = () => $('sourceWindow').close();
 $('sourceWindow').onclick = event => { if (event.target === $('sourceWindow')) $('sourceWindow').close(); };
 
+// Bit rate table: one row per picture size, one column per codec; the one in use has a thick frame.
+function showRates(data) {
+  const body = $('rates').tBodies[0];
+  if (!body.rows.length)
+    for (const size of Object.keys(sizeNames)) {
+      const row = body.insertRow();
+      row.insertCell().textContent = sizeNames[size];
+      for (const codec of Object.keys(codecNames)) {
+        const input = Object.assign(document.createElement('input'),
+          {type: 'number', step: '0.1', min: data.minRate, max: data.maxRate, inputMode: 'decimal'});
+        input.dataset.key = `${codec}/${size}`;
+        input.oninput = () => { ratesEdited = true; $('ratesState').textContent = 'Not saved yet'; };
+        row.insertCell().append(input);
+      }
+    }
+  for (const input of body.querySelectorAll('input')) {
+    if (!ratesEdited) input.value = data.rates[input.dataset.key];
+    input.classList.toggle('active', input.dataset.key === `${data.codec}/${data.size}`);
+  }
+}
+
+function rateInputs() { return [...$('rates').querySelectorAll('input')]; }
+
+$('defaultRates').onclick = () => {
+  for (const input of rateInputs()) input.value = current.defaultRates[input.dataset.key];
+  ratesEdited = true;
+  $('ratesState').textContent = 'Defaults filled in, not saved yet';
+};
+
+$('saveRates').onclick = async () => {
+  const rates = {};
+  for (const input of rateInputs()) rates[input.dataset.key] = Number(input.value);
+  $('settingsMessage').textContent = '';
+  try {
+    await call(post({rates}));
+    ratesEdited = false;
+    $('ratesState').textContent = 'Saved';
+    setTimeout(() => { if (!ratesEdited) $('ratesState').textContent = ''; }, 2000);
+  } catch (error) { $('settingsMessage').textContent = error.message; }
+};
+
+$('openSettings').onclick = () => { $('settingsMessage').textContent = ''; $('settingsWindow').showModal(); };
+$('closeSettings').onclick = () => $('settingsWindow').close();
+$('settingsWindow').onclick = event => { if (event.target === $('settingsWindow')) $('settingsWindow').close(); };
+$('settingsWindow').onclose = () => {
+  // Unsaved entries are dropped: the next status shows what is in use.
+  edited = ratesEdited = false;
+  $('ratesState').textContent = '';
+};
+
 async function call(options) {
   const response = await fetch('/api/setup', options);
   if (!response.ok) throw new Error(await response.text());
@@ -95,23 +163,22 @@ async function poll() {
 }
 
 const post = body => ({method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-const failed = error => { $('message').textContent = error.message; };
-const save = (name, port) => call(post({size: $('size').value, codec: $('codec').value, bandwidth: $('bandwidth').value, port, name}));
+const failed = error => { $('settingsMessage').textContent = error.message; };
 
-for (const key of ['size', 'codec', 'bandwidth'])
+for (const key of choices)
   $(key).onchange = () => {
     $(key).blur();
-    $('message').textContent = '';
-    save(current.name, current.port).catch(failed);
+    $('settingsMessage').textContent = '';
+    call(post({[key]: $(key).value})).catch(failed);
   };
 
 $('name').oninput = $('port').oninput = () => { edited = true; };
 $('saveAddress').onclick = async () => {
   const port = Number($('port').value), name = $('name').value.trim().toLowerCase();
-  $('message').textContent = '';
+  $('settingsMessage').textContent = '';
   try {
     const moved = port !== current.port;
-    await save(name, port);
+    await call(post({name, port}));
     edited = false;
     if (moved) location.href = `http://localhost:${port}/setup`;
   } catch (error) { failed(error); }
@@ -119,7 +186,6 @@ $('saveAddress').onclick = async () => {
 
 $('firewall').onclick = async () => {
   $('message').textContent = '';
-  if (Number($('port').value) !== current.port) return failed(new Error('Apply the port first.'));
   const response = await fetch('/api/firewall', post({}));
   $('message').textContent = response.ok
     ? 'Confirm the Windows administrator prompt on this PC.' : await response.text();

@@ -4,7 +4,7 @@ There are still very few OMT players, and NDI apps for tablets and phones are ra
 
 ## Download
 
-[Download the Windows x64 installer (version 0.1.0.12)](https://github.com/peteraellig/fastvideo-OMT-LANshare/releases/download/v0.1.0.12/fastvideo-OMT-LANshare-Setup-0.1.0.12.exe) · [Latest release](https://github.com/peteraellig/fastvideo-OMT-LANshare/releases/latest)
+[Download the Windows x64 installer (version 0.1.0.17)](https://github.com/peteraellig/fastvideo-OMT-LANshare/releases/download/v0.1.0.17/fastvideo-OMT-LANshare-Setup-0.1.0.17.exe) · [Latest release](https://github.com/peteraellig/fastvideo-OMT-LANshare/releases/latest) · [Changelog](CHANGELOG.txt)
 
 Install fastvideo OMT LANshare on a Windows PC on the same network as your OMT and NDI sources. On any device connected to that network, open the address shown by the program (for example, `http://fastvideo.local:8895`) and select a source. Video plays almost live, with about 40 ms of delay* (two frames at 50 fps). Several devices can watch at the same time, even when tuned to the same source. Each viewer can choose their own audio channels.  
 <sub>* The program ran on an i9 Laptop with an NVIDIA 4080 GPU, in a WiFi6 Network.</sub>  
@@ -21,9 +21,10 @@ You’ll need a Windows PC with an NVIDIA GPU or Intel graphics with Quick Sync.
 
 ## How it works
 
-The Windows PC discovers OMT and NDI sources on the LAN. When a viewer selects a source, the native C++ component receives the feed and encodes the video on the GPU. The Go server streams it to the browser over WebRTC. Viewers watching the same source share one video encode.
+The Windows PC discovers OMT and NDI sources on the LAN. When a viewer selects a source, the native C++ component receives the feed and encodes the video on the GPU. The Go server streams it to the browser over WebRTC. Viewers watching the same source at the same picture setting share one video encode.
 
-- **Video settings on the PC.** Choose H.264 or H.265, a maximum output size of 720p, 1080p or UHD, and a low, normal or high bandwidth setting. Smaller sources keep their original size.
+- **Video settings on the PC.** Choose H.264 or H.265, a maximum output size of Proxy (640×360), 720p, 1080p or UHD, and a low, normal or high bandwidth setting. Smaller sources keep their original size.
+- **Proxy mode in the browser.** On a weak connection, select **Proxy** in the picture menu for up to 640×360 at up to 25/30 fps. Each device chooses its own picture quality.
 - **Audio selection in the browser.** Each viewer can listen to a stereo pair (1/2, 3/4, 5/6 or 7/8) or play one of the eight input channels through both speakers.
 
 ## Build from source
@@ -57,11 +58,13 @@ The **Codec** setting selects H.264 High Profile or H.265 Main Profile. On iPad,
 
 ### Video bitrate
 
-The **Bandwidth** setting selects a target video bitrate for each codec and output size. NVENC uses constant bitrate (CBR). Quick Sync uses the configured target with driver-managed rate limits at the resolutions shown below.
+The **Bandwidth** setting selects a target video bitrate for each codec and output size. NVENC uses constant bitrate (CBR). Quick Sync uses the configured target with driver-managed rate limits at 720p and above.
 
-| Codec | 720p | 1080p | UHD |
-| --- | ---: | ---: | ---: |
-| H.264, Normal | 8 Mbit/s | 14 Mbit/s | 40 Mbit/s |
-| H.265, Normal | 6 Mbit/s | 10 Mbit/s | 28 Mbit/s |
+You can edit the Normal targets for each codec and size in **Settings**. The factory defaults are shown below.
+
+| Codec | Proxy | 720p | 1080p | UHD |
+| --- | ---: | ---: | ---: | ---: |
+| H.264, Normal | 2 Mbit/s | 8 Mbit/s | 10 Mbit/s | 30 Mbit/s |
+| H.265, Normal | 1.5 Mbit/s | 6 Mbit/s | 7 Mbit/s | 25 Mbit/s |
 
 **Low** uses 50% of the Normal target, and **High** uses 175%.

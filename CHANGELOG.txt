@@ -1,0 +1,15 @@
+fastvideo OMT LANshare 0.1.0.17
+Changes since 0.1.0.12
+
+- For very weak connections, choose Proxy in the browser player's picture menu.
+  That device receives up to 640 x 360 at up to 25/30 fps. Other viewers can
+  keep watching the same source at full quality.
+- A dedicated Settings window groups the network and video controls. The
+  bandwidth choices show their actual Mbit/s for the selected codec and size.
+- Edit the Normal bitrate for each codec and picture size, or restore the
+  defaults. At 1080p the new defaults are 10 Mbit/s for H.264 and 7 Mbit/s
+  for H.265. At UHD they are 30 and 25 Mbit/s respectively.
+- Choose the source frame rate or cap output at 25/30 fps. In capped mode,
+  50/60 fps sources run at half rate.
+- The browser player has a more compact control bar and an updated logo
+  layout on phones.

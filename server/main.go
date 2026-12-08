@@ -12,11 +12,13 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"maps"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -36,17 +38,25 @@ const (
 	idleTimeout = 15 * time.Second // the page asks for the status every 2 s
 )
 
-var sizes = map[string]struct{ width, height int }{"720p": {1280, 720}, "1080p": {1920, 1080}, "UHD": {3840, 2160}}
+// "proxy" is a small picture for weak networks; it also asks an OMT sender for low quality.
+var sizes = map[string]struct{ width, height int }{"proxy": {640, 360}, "720p": {1280, 720}, "1080p": {1920, 1080}, "UHD": {3840, 2160}}
 
-var bitrates = map[string]map[string]int{
-	"h264": {"720p": 8_000_000, "1080p": 14_000_000, "UHD": 40_000_000},
-	"h265": {"720p": 6_000_000, "1080p": 10_000_000, "UHD": 28_000_000},
+// Normal bit rates in Mbit/s, per codec and picture size ("h264/1080p"); the setup page can change them.
+var defaultRates = map[string]float64{
+	"h264/proxy": 2, "h264/720p": 8, "h264/1080p": 10, "h264/UHD": 30,
+	"h265/proxy": 1.5, "h265/720p": 6, "h265/1080p": 7, "h265/UHD": 25,
 }
 
-// Bandwidth choice as a share of the normal bit rate, in percent (the media process accepts up to 80 Mbit/s).
+const (
+	minRate = 0.2 // Mbit/s
+	maxRate = 80  // the media process accepts up to 80 Mbit/s
+)
+
+// Bandwidth choice as a share of the normal bit rate, in percent.
 var bandwidths = map[string]int{"low": 50, "normal": 100, "high": 175}
 
-func bitrate(codec, size, bandwidth string) int { return bitrates[codec][size] / 100 * bandwidths[bandwidth] }
+// Frame rate choice: the highest rate sent (0 = as the source); "30" halves 50 and 60 and keeps 25 and 30.
+var frameRates = map[string]int{"source": 0, "30": 30}
 
 const (
 	defaultPort = 8895
@@ -54,15 +64,64 @@ const (
 )
 
 type settings struct {
-	Size      string `json:"size"`
-	Codec     string `json:"codec"`
-	Bandwidth string `json:"bandwidth"`
-	Port      int    `json:"port"` // HTTP (TCP) and media (UDP)
-	Name      string `json:"name"` // <name>.local in the network
+	Size      string             `json:"size"`
+	Codec     string             `json:"codec"`
+	Bandwidth string             `json:"bandwidth"`
+	FPS       string             `json:"fps"`
+	Rates     map[string]float64 `json:"rates"` // normal bit rates in Mbit/s, all keys of defaultRates
+	Port      int                `json:"port"`  // HTTP (TCP) and media (UDP)
+	Name      string             `json:"name"`  // <name>.local in the network
+}
+
+// bitrate in bit/s that goes to each viewer.
+func (s settings) bitrate() int {
+	return int(min(maxRate, s.Rates[s.Codec+"/"+s.Size]*float64(bandwidths[s.Bandwidth])/100) * 1e6)
+}
+
+// bandwidthMbit is what each bandwidth choice sends with the current size and codec (for the labels).
+func (s settings) bandwidthMbit() map[string]float64 {
+	result := map[string]float64{}
+	for choice := range bandwidths {
+		other := s
+		other.Bandwidth = choice
+		result[choice] = float64(other.bitrate()) / 1e6
+	}
+	return result
+}
+
+// complete fills what an older settings file does not have.
+func (s *settings) complete() {
+	if s.FPS == "" {
+		s.FPS = "source"
+	}
+	rates := map[string]float64{}
+	for key, value := range defaultRates {
+		rates[key] = value
+		if saved, ok := s.Rates[key]; ok {
+			rates[key] = saved
+		}
+	}
+	s.Rates = rates
 }
 
 func (s settings) valid() bool {
-	return bitrates[s.Codec][s.Size] > 0 && bandwidths[s.Bandwidth] > 0 && (s.Port == 80 || s.Port >= 1024 && s.Port <= 65535) && validName.MatchString(s.Name)
+	if _, ok := sizes[s.Size]; !ok || (s.Codec != "h264" && s.Codec != "h265") || bandwidths[s.Bandwidth] == 0 {
+		return false
+	}
+	if _, ok := frameRates[s.FPS]; !ok || len(s.Rates) != len(defaultRates) {
+		return false
+	}
+	for key, value := range s.Rates {
+		if _, ok := defaultRates[key]; !ok || !(value >= minRate && value <= maxRate) {
+			return false
+		}
+	}
+	return (s.Port == 80 || s.Port >= 1024 && s.Port <= 65535) && validName.MatchString(s.Name)
+}
+
+// encoding is what a running channel was started with; a change needs new channels.
+func (s settings) encoding() string {
+	return fmt.Sprintf("%s %s %d %s", s.Codec, s.Size, s.bitrate(), s.FPS)
 }
 
 type source struct {
@@ -161,7 +220,10 @@ func (s *server) find(id string) (source, bool) {
 
 // offer connects one browser to a source.
 func (s *server) offer(w http.ResponseWriter, r *http.Request) {
-	var request struct{ SDP, Source, Audio string }
+	var request struct {
+		SDP, Source, Audio string
+		Proxy              bool // the device asks for the small picture (weak network)
+	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 256<<10)).Decode(&request); err != nil {
 		http.Error(w, "Invalid request", http.StatusBadRequest)
 		return
@@ -187,13 +249,17 @@ func (s *server) offer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "This browser cannot receive "+codecName(current.Codec), http.StatusBadRequest)
 		return
 	}
-	c, err := s.channel(src, current)
+	wanted := current
+	if request.Proxy {
+		wanted = proxyOf(current)
+	}
+	c, err := s.channel(src, wanted)
 	if err != nil {
 		log.Printf("%s: %v", src.Name, err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	v, answer, err := connect(request.SDP, current.Codec, mux, 2*bitrate(current.Codec, current.Size, current.Bandwidth), choice, c, s.close)
+	v, answer, err := connect(request.SDP, wanted.Codec, mux, 2*wanted.bitrate(), choice, c, s.close)
 	if err != nil {
 		log.Printf("Connection failed: %v", err)
 		s.release(c)
@@ -202,7 +268,7 @@ func (s *server) offer(w http.ResponseWriter, r *http.Request) {
 	}
 	v.remote, _, _ = net.SplitHostPort(r.RemoteAddr)
 	s.mu.Lock()
-	added := s.settings == current && c.add(v)
+	added := reflect.DeepEqual(s.settings, current) && c.add(v)
 	if added {
 		s.viewers[v.id] = v
 	}
@@ -213,26 +279,39 @@ func (s *server) offer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "The source or the settings changed, please try again", http.StatusServiceUnavailable)
 		return
 	}
-	log.Printf("Viewer %s: %s", v.remote, src.Name)
+	if request.Proxy {
+		log.Printf("Viewer %s: %s (proxy)", v.remote, src.Name)
+	} else {
+		log.Printf("Viewer %s: %s", v.remote, src.Name)
+	}
 	writeJSON(w, map[string]string{"session": v.id, "sdp": answer, "type": "answer"})
 }
 
+// channel returns the running encoding of this source with these settings, or starts it. A source can run
+// twice at the same time (full picture and proxy); viewers with the same choice share one.
 func (s *server) channel(src source, current settings) (*channel, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if c := s.channels[src.ID]; c != nil && c.codec == current.Codec && c.size == current.Size && c.bandwidth == current.Bandwidth {
+	key := src.ID + "|" + current.encoding()
+	if c := s.channels[key]; c != nil {
 		return c, nil
 	}
 	address := src.Name
 	if src.Kind == "ndi" {
 		address = "ndi://" + src.Name
 	}
-	c, err := startChannel(s.media, src.ID, src.Name, address, current.Codec, current.Size, current.Bandwidth, s.forget)
+	c, err := startChannel(s.media, key, src.Name, address, current, s.forget)
 	if err != nil {
 		return nil, err
 	}
-	s.channels[src.ID] = c
+	s.channels[key] = c
 	return c, nil
+}
+
+// proxyOf is what a viewer gets who chose "Proxy" on the device: small picture, at most 25/30 pictures.
+func proxyOf(current settings) settings {
+	current.Size, current.FPS = "proxy", "30"
+	return current
 }
 
 // forget drops a channel whose media process has ended; its viewers see the error and reconnect.
@@ -341,7 +420,7 @@ func (s *server) apply(next settings) error {
 	s.mu.Lock()
 	old := s.settings
 	s.mu.Unlock()
-	if old == next {
+	if reflect.DeepEqual(old, next) {
 		return nil
 	}
 	if old.Port != next.Port {
@@ -359,7 +438,7 @@ func (s *server) apply(next settings) error {
 	s.mu.Lock()
 	s.settings = next
 	s.mu.Unlock()
-	if old.Size != next.Size || old.Codec != next.Codec || old.Bandwidth != next.Bandwidth || old.Port != next.Port {
+	if old.encoding() != next.encoding() || old.Port != next.Port {
 		for _, v := range s.all() {
 			s.close(v)
 		}
@@ -439,11 +518,15 @@ func (s *server) overview() map[string]any {
 		viewers := len(c.viewers)
 		c.mu.Unlock()
 		st := c.status()
-		active = append(active, map[string]any{"name": c.name, "viewers": viewers, "size": st.Size, "fps": st.FPS, "input": st.Input})
+		active = append(active, map[string]any{"name": c.name, "viewers": viewers, "size": st.Size, "fps": st.FPS, "input": st.Input, "proxy": c.proxy})
 	}
-	sort.Slice(active, func(i, j int) bool { return active[i]["name"].(string) < active[j]["name"].(string) })
+	sort.Slice(active, func(i, j int) bool { // by name, the full picture before the proxy
+		a, b := active[i]["name"].(string), active[j]["name"].(string)
+		return a < b || a == b && !active[i]["proxy"].(bool)
+	})
 	return map[string]any{"version": version, "size": s.settings.Size, "codec": s.settings.Codec, "bandwidth": s.settings.Bandwidth,
-		"mbit": float64(bitrate(s.settings.Codec, s.settings.Size, s.settings.Bandwidth)) / 1e6, "port": s.settings.Port,
+		"fps": s.settings.FPS, "rates": s.settings.Rates, "bandwidthMbit": s.settings.bandwidthMbit(), "defaultRates": defaultRates, "minRate": minRate, "maxRate": maxRate,
+		"mbit": float64(s.settings.bitrate()) / 1e6, "port": s.settings.Port,
 		"name": s.settings.Name, "firewall": open, "addresses": addresses(s.settings), "active": active}
 }
 
@@ -489,16 +572,18 @@ func (s *server) routes() http.Handler {
 	})
 	m.HandleFunc("GET /api/setup", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.overview()) })
 	m.HandleFunc("POST /api/setup", func(w http.ResponseWriter, r *http.Request) {
-		var next settings
-		// JSON only, so that a foreign web page cannot post a form here.
-		if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") ||
-			json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&next) != nil || !next.valid() {
-			http.Error(w, "Invalid setting: port 80 or 1024-65535; name from a-z, 0-9 and -", http.StatusBadRequest)
-			return
-		}
 		s.mu.Lock()
 		current := s.settings
 		s.mu.Unlock()
+		// The request changes only what it contains; the rest stays as it is.
+		next := current
+		next.Rates = maps.Clone(current.Rates)
+		// JSON only, so that a foreign web page cannot post a form here.
+		if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") ||
+			json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&next) != nil || !next.valid() {
+			http.Error(w, fmt.Sprintf("Invalid setting: port 80 or 1024-65535; name from a-z, 0-9 and -; bit rates %g to %g Mbit/s", minRate, float64(maxRate)), http.StatusBadRequest)
+			return
+		}
 		if (next.Port != current.Port || next.Name != current.Name) && !onThisPC(r) {
 			http.Error(w, "Name and port can only be changed on the PC itself", http.StatusForbidden)
 			return
@@ -557,10 +642,15 @@ func localAddresses() []string {
 
 func loadSettings(file string) settings {
 	s := settings{Size: "1080p", Codec: "h264", Bandwidth: "normal", Port: defaultPort, Name: defaultName}
+	s.complete()
 	if data, err := os.ReadFile(file); err == nil {
 		saved := s
-		if json.Unmarshal(data, &saved) == nil && saved.valid() {
-			s = saved
+		saved.Rates = nil
+		if json.Unmarshal(data, &saved) == nil {
+			saved.complete()
+			if saved.valid() {
+				s = saved
+			}
 		}
 	}
 	return s
@@ -602,7 +692,8 @@ func run(port int, open bool) error {
 	}
 	s.rename(s.settings.Name)
 	go s.reap()
-	log.Printf("FastVideo OMT LANshare %s, %s %s, bandwidth %s", version, s.settings.Size, codecName(s.settings.Codec), s.settings.Bandwidth)
+	log.Printf("FastVideo OMT LANshare %s, %s %s, %.1f Mbit/s, frame rate %s", version, s.settings.Size, codecName(s.settings.Codec),
+		float64(s.settings.bitrate())/1e6, s.settings.FPS)
 	s.announce(s.settings)
 	if !open {
 		select {} // until the process is ended

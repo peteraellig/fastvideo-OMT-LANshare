@@ -100,7 +100,7 @@ async function connect() {
       setTimeout(resolve, 1500);
     });
     const answer = await api('/api/offer', {method: 'POST',
-      body: {sdp: pc.localDescription.sdp, source: current.id, audio: $('audio').value}});
+      body: {sdp: pc.localDescription.sdp, source: current.id, audio: $('audio').value, proxy: $('quality').value === 'proxy'}});
     if (mine !== generation) {   // user left meanwhile
       fetch(`/api/session/${answer.session}`, {method: 'DELETE'}).catch(() => {});
       return;
@@ -145,7 +145,7 @@ function showBar() {
   $('bar').classList.remove('idle');
   clearTimeout(hideTimer);
   hideTimer = setTimeout(() => {
-    if (document.activeElement !== $('audio')) $('bar').classList.add('idle');
+    if (document.activeElement !== $('audio') && document.activeElement !== $('quality')) $('bar').classList.add('idle');
   }, 2000);
 }
 
@@ -167,6 +167,14 @@ $('audio').onchange = () => {
   showBar();
   if (session) api(`/api/session/${session}/audio`, {method: 'POST', body: {audio: $('audio').value}})
     .catch(error => { $('message').textContent = error.message; });
+};
+// Full or proxy picture: per device, for a weak network. Changing it connects anew (a short gap).
+$('quality').value = store.get('quality') === 'proxy' ? 'proxy' : 'full';
+$('quality').onchange = () => {
+  store.set('quality', $('quality').value);
+  $('quality').blur();
+  showBar();
+  if (current) connect();
 };
 $('unmute').onclick = () => {
   $('video').muted = false;

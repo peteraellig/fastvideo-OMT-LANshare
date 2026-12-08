@@ -20,7 +20,8 @@ public:
 class OmtInput:public MediaInput {
     omt_receive_t* receiver=nullptr;
 public:
-    explicit OmtInput(const char* source){for(int i=0;i<20;++i){int count=0;omt_discovery_getaddresses(&count);std::this_thread::sleep_for(std::chrono::milliseconds(100));}receiver=omt_receive_create(source,static_cast<OMTFrameType>(6),OMTPreferredVideoFormat_UYVY,OMTReceiveFlags_None);if(!receiver)throw std::runtime_error("OMT receive create failed");}
+    // quality: what this receiver suggests to the sender (Default = no suggestion); the sender decides.
+    explicit OmtInput(const char* source,OMTQuality quality=OMTQuality_Default){for(int i=0;i<20;++i){int count=0;omt_discovery_getaddresses(&count);std::this_thread::sleep_for(std::chrono::milliseconds(100));}receiver=omt_receive_create(source,static_cast<OMTFrameType>(6),OMTPreferredVideoFormat_UYVY,OMTReceiveFlags_None);if(!receiver)throw std::runtime_error("OMT receive create failed");if(quality!=OMTQuality_Default)omt_receive_setsuggestedquality(receiver,quality);}
     ~OmtInput(){if(receiver)omt_receive_destroy(receiver);}
     // Waiting audio first: with large pictures there is always one waiting, and audio would starve behind them.
     OMTMediaFrame* read(int timeout)override{if(auto audio=omt_receive(receiver,OMTFrameType_Audio,0))return audio;return omt_receive(receiver,static_cast<OMTFrameType>(6),timeout);}

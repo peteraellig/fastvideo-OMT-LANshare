@@ -35,13 +35,16 @@
   <div id="bar">
     <div class="side">
     <button id="back">Sources</button>
-    <span id="name"></span>
+    <div class="now"><span id="name"></span><span id="info"></span></div>
     </div>
     <div class="brand">
-      <img src="/static/wordmark.png" alt="FastVideo OMT LANshare">
-      <div class="credit"><span id="barVersion"></span><span>Peter Aellig</span></div>
+      <img src="/static/wordmark2.png" alt="FastVideo OMT LANshare">
+      <span id="barVersion" hidden></span>
     </div>
     <div class="side end">
+    <label>Picture
+      <select id="quality"><option value="full">Full</option><option value="proxy">Proxy</option></select>
+    </label>
     <label>Audio
       <select id="audio">
         <optgroup label="Stereo pair">
@@ -56,7 +59,6 @@
         </optgroup>
       </select>
     </label>
-    <span id="info"></span>
     <button id="fullscreen">Full screen</button>
     </div>
   </div>
