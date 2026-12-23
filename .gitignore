@@ -1,4 +1,4 @@
 bin/
 *.log
-installer/output/
+dist/
 server/*.syso

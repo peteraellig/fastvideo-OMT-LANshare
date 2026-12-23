@@ -1,4 +1,4 @@
-# Builds the program (Build.ps1) and packs installer\output\FastVideo-OMT-LANshare-Setup-<version>.exe with Inno Setup.
+# Builds the program (Build.ps1) and packs dist\FastVideo-OMT-LANshare-Setup-<version>.exe with Inno Setup.
 param([string]$Go = 'Z:\FastvideoDirect\work\go-runtime\go\bin\go.exe')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -43,4 +43,5 @@ if (-not $iscc) { throw 'Inno Setup not found.' }
 & $iscc /Qp "/DAppVersion=$version" "/DPayloadDir=$stage" "$PSScriptRoot\FastVideo-Browser.iss"
 if ($LASTEXITCODE -ne 0) { throw 'Setup build failed.' }
 Remove-Item -LiteralPath $stage -Recurse -Force
-Write-Host "$PSScriptRoot\output\FastVideo-OMT-LANshare-Setup-$version.exe"
+Copy-Item -LiteralPath "$root\CHANGELOG.md" "$root\dist"
+Write-Host "$root\dist\FastVideo-OMT-LANshare-Setup-$version.exe"

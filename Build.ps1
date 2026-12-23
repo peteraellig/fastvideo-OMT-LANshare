@@ -67,7 +67,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Server tests failed.' }
     & $Go vet ./...
     if ($LASTEXITCODE -ne 0) { throw 'Go vet failed.' }
-    & $Go build -trimpath -ldflags "-H=windowsgui -X main.version=$version" -o (Join-Path $bin 'fvb.exe') .
+    & $Go build -buildvcs=false -trimpath -ldflags "-H=windowsgui -X main.version=$version" -o (Join-Path $bin 'fvb.exe') .
     if ($LASTEXITCODE -ne 0) { throw 'Server build failed.' }
 } finally { Pop-Location }
 Write-Host "FastVideo OMT LANshare $version built in $bin"

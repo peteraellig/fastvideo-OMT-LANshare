@@ -1,3 +1,11 @@
+fastvideo OMT LANshare 0.1.0.20
+Changes since 0.1.0.19
+
+- Fixed H.265 playback stopping at the first picture on Intel Arc (B570).
+  The encoder now receives an explicit maximum bit rate and buffer size.
+- Cleaned up the project layout; setup files are now written to dist.
+- Updated the Windows, Settings and iPad screenshots.
+
 fastvideo OMT LANshare 0.1.0.19
 Changes since 0.1.0.18
 

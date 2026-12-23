@@ -14,3 +14,7 @@ inline RateLimits h264RateLimits(bool intel,int outputWidth,long long bitrate){
     if(outputWidth<=640)return {bitrate,bitrate/2};
     return {0,0};
 }
+
+// HEVC on Intel QSV always needs an explicit maximum rate: with low_delay_brc and no maximum rate the Arc B570
+// (driver 32.0.101.9261) returns the first picture without a frame type and FFmpeg stops with "Invalid FrameType:0".
+inline RateLimits hevcQsvRateLimits(long long bitrate){return {bitrate,bitrate/2};}

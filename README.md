@@ -1,10 +1,10 @@
-# fastvideo OMT LANshare 0.1.0.19
+# fastvideo OMT LANshare 0.1.0.20
 
 There are still very few OMT players, and NDI apps for tablets and phones are rare. fastvideo OMT LANshare lets you watch OMT and NDI sources directly in a browser on your tablet, mobile-phone, or another computer with a browser. No app is required.
 
 ## Download
 
-[Download the Windows x64 installer (version 0.1.0.19)](https://github.com/peteraellig/fastvideo-OMT-LANshare/releases/download/v0.1.0.19/fastvideo-OMT-LANshare-Setup-0.1.0.19.exe) · [Latest release](https://github.com/peteraellig/fastvideo-OMT-LANshare/releases/latest) · [Changelog](CHANGELOG.txt)
+[Download the Windows x64 installer (version 0.1.0.20)](https://github.com/peteraellig/fastvideo-OMT-LANshare/releases/download/v0.1.0.20/FastVideo-OMT-LANshare-Setup-0.1.0.20.exe) · [Latest release](https://github.com/peteraellig/fastvideo-OMT-LANshare/releases/latest) · [Changelog](CHANGELOG.md)
 
 Install fastvideo OMT LANshare on a Windows PC on the same network as your OMT and NDI sources. On any device connected to that network, open the address shown by the program (for example, `http://fastvideo.local:8895`) and select a source. Video plays almost live, with about 40 ms of delay* (two frames at 50 fps). Several devices can watch at the same time, even when tuned to the same source. Each viewer can choose their own audio channels.  
 <sub>* The program ran on an i9 Laptop with an NVIDIA 4080 GPU, in a WiFi6 Network.</sub>  
@@ -42,7 +42,7 @@ The build writes the server (`fvb.exe`), the media worker (`fvb-media.exe`) and 
 
 ### Build the Windows installer
 
-Install Inno Setup 6 or 7 in its default location. From the repository root, run the packaging script in PowerShell. It rebuilds the application and writes the versioned setup executable to `installer\output\`.
+Install Inno Setup 6 or 7 in its default location. From the repository root, run the packaging script in PowerShell. It rebuilds the application and writes the versioned setup executable to `dist\`.
 
 ```powershell
 .\installer\Build-Installer.ps1 -Go (Get-Command go.exe).Source

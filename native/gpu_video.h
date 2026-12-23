@@ -218,7 +218,7 @@ private:
             mappedFrame=av_frame_alloc();if(!mappedFrame)throw std::bad_alloc();
         }
         codec=avcodec_alloc_context3(enc);if(!codec)throw std::bad_alloc();
-        codec->width=ow;codec->height=oh;codec->pix_fmt=intel?AV_PIX_FMT_QSV:AV_PIX_FMT_D3D11;codec->time_base={1,90000};codec->framerate={fpsN,fpsD};codec->bit_rate=bitrate;{const RateLimits limits=(intel&&std::string(codecName)!="h264_qsv")?RateLimits{0,0}:h264RateLimits(intel,ow,bitrate);codec->rc_max_rate=limits.maxRate;codec->rc_buffer_size=int(limits.bufferSize);}codec->gop_size=std::max(1,fpsN/fpsD);codec->max_b_frames=0;codec->hw_frames_ctx=av_buffer_ref(intel?qsvFramesRef:framesRef);codec->color_range=AVCOL_RANGE_MPEG;codec->colorspace=AVCOL_SPC_BT709;codec->color_primaries=AVCOL_PRI_BT709;codec->color_trc=AVCOL_TRC_BT709;
+        codec->width=ow;codec->height=oh;codec->pix_fmt=intel?AV_PIX_FMT_QSV:AV_PIX_FMT_D3D11;codec->time_base={1,90000};codec->framerate={fpsN,fpsD};codec->bit_rate=bitrate;{const std::string rateCodec=codecName;const RateLimits limits=rateCodec=="hevc_qsv"?hevcQsvRateLimits(bitrate):(intel&&rateCodec!="h264_qsv")?RateLimits{0,0}:h264RateLimits(intel,ow,bitrate);codec->rc_max_rate=limits.maxRate;codec->rc_buffer_size=int(limits.bufferSize);}codec->gop_size=std::max(1,fpsN/fpsD);codec->max_b_frames=0;codec->hw_frames_ctx=av_buffer_ref(intel?qsvFramesRef:framesRef);codec->color_range=AVCOL_RANGE_MPEG;codec->colorspace=AVCOL_SPC_BT709;codec->color_primaries=AVCOL_PRI_BT709;codec->color_trc=AVCOL_TRC_BT709;
         AVDictionary* opts=nullptr;
         // Cyclic refresh also pumps AV1 gradients at low bitrates. Both codecs
         // use a long GOP; joins and loss recovery request independent frames.
