@@ -19,7 +19,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -71,6 +70,8 @@ type settings struct {
 	Rates     map[string]float64 `json:"rates"` // normal bit rates in Mbit/s, all keys of defaultRates
 	Port      int                `json:"port"`  // HTTP (TCP) and media (UDP)
 	Name      string             `json:"name"`  // <name>.local in the network
+	Access    string             `json:"access"`     // shared access code, empty = open
+	AccessKey string             `json:"access_key"` // signs the cookies, new with every code
 }
 
 // bitrate in bit/s that goes to each viewer.
@@ -116,7 +117,7 @@ func (s settings) valid() bool {
 			return false
 		}
 	}
-	return (s.Port == 80 || s.Port >= 1024 && s.Port <= 65535) && validName.MatchString(s.Name)
+	return (s.Port == 80 || s.Port >= 1024 && s.Port <= 65535) && validName.MatchString(s.Name) && validAccess(s.Access)
 }
 
 // encoding is what a running channel was started with; a change needs new channels.
@@ -143,6 +144,8 @@ type server struct {
 	channels map[string]*channel
 	viewers  map[string]*viewer
 	system   *systemSampler // load of the computer for the footer
+	updates  *updates       // nil without the program window
+	logins   loginLimit     // wrong access codes
 
 	listMu  sync.Mutex
 	sources []source
@@ -424,6 +427,10 @@ func (s *server) apply(next settings) error {
 	if reflect.DeepEqual(old, next) {
 		return nil
 	}
+	newCode := old.Access != next.Access
+	if newCode {
+		next.AccessKey = newAccessKey()
+	}
 	if old.Port != next.Port {
 		if err := s.listen(next.Port); err != nil {
 			return err
@@ -439,7 +446,15 @@ func (s *server) apply(next settings) error {
 	s.mu.Lock()
 	s.settings = next
 	s.mu.Unlock()
-	if old.encoding() != next.encoding() || old.Port != next.Port {
+	if newCode {
+		s.logins.reset()
+		if next.Access == "" {
+			log.Print("Access code removed: open to the local network")
+		} else {
+			log.Print("New access code: every device has to enter it")
+		}
+	}
+	if old.encoding() != next.encoding() || old.Port != next.Port || newCode && next.Access != "" {
 		for _, v := range s.all() {
 			s.close(v)
 		}
@@ -494,18 +509,14 @@ func addresses(current settings) []string {
 	return hosts
 }
 
-// onThisPC: the request comes from the computer the program runs on.
+// onThisPC: the request comes from the computer the program runs on, over localhost.
 func onThisPC(r *http.Request) bool {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return false
-	}
-	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
-		return true
-	}
-	return slices.Contains(localAddresses(), host)
+	ip := net.ParseIP(host)
+	return err == nil && ip != nil && ip.IsLoopback()
 }
 
+// overview is the status for the setup page (this PC only, see guard).
 func (s *server) overview() map[string]any {
 	s.mu.Lock()
 	current := s.settings
@@ -513,6 +524,14 @@ func (s *server) overview() map[string]any {
 	open := firewallOpen(current.Port) // asks Windows, outside the lock
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return map[string]any{"version": version, "size": s.settings.Size, "codec": s.settings.Codec, "bandwidth": s.settings.Bandwidth,
+		"fps": s.settings.FPS, "rates": s.settings.Rates, "bandwidthMbit": s.settings.bandwidthMbit(), "defaultRates": defaultRates, "minRate": minRate, "maxRate": maxRate,
+		"mbit": float64(s.settings.bitrate()) / 1e6, "port": s.settings.Port,
+		"name": s.settings.Name, "firewall": open, "addresses": addresses(s.settings), "active": s.active(), "system": s.system.stats(), "access": s.settings.Access, "update": s.updates.newer()}
+}
+
+// active lists the sources being watched; the caller holds s.mu.
+func (s *server) active() []map[string]any {
 	active := []map[string]any{}
 	for _, c := range s.channels {
 		c.mu.Lock()
@@ -525,10 +544,7 @@ func (s *server) overview() map[string]any {
 		a, b := active[i]["name"].(string), active[j]["name"].(string)
 		return a < b || a == b && !active[i]["proxy"].(bool)
 	})
-	return map[string]any{"version": version, "size": s.settings.Size, "codec": s.settings.Codec, "bandwidth": s.settings.Bandwidth,
-		"fps": s.settings.FPS, "rates": s.settings.Rates, "bandwidthMbit": s.settings.bandwidthMbit(), "defaultRates": defaultRates, "minRate": minRate, "maxRate": maxRate,
-		"mbit": float64(s.settings.bitrate()) / 1e6, "port": s.settings.Port,
-		"name": s.settings.Name, "firewall": open, "addresses": addresses(s.settings), "active": active, "system": s.system.stats()}
+	return active
 }
 
 func (s *server) routes() http.Handler {
@@ -572,6 +588,7 @@ func (s *server) routes() http.Handler {
 		}
 	})
 	m.HandleFunc("GET /api/setup", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.overview()) })
+	m.HandleFunc("POST /api/login", s.login)
 	m.HandleFunc("POST /api/setup", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		current := s.settings
@@ -582,23 +599,28 @@ func (s *server) routes() http.Handler {
 		// JSON only, so that a foreign web page cannot post a form here.
 		if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") ||
 			json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&next) != nil || !next.valid() {
-			http.Error(w, fmt.Sprintf("Invalid setting: port 80 or 1024-65535; name from a-z, 0-9 and -; bit rates %g to %g Mbit/s", minRate, float64(maxRate)), http.StatusBadRequest)
+			http.Error(w, fmt.Sprintf("Invalid setting: port 80 or 1024-65535; name from a-z, 0-9 and -; bit rates %g to %g Mbit/s; access code empty or 4 to 32 characters", minRate, float64(maxRate)), http.StatusBadRequest)
 			return
 		}
-		if (next.Port != current.Port || next.Name != current.Name) && !onThisPC(r) {
-			http.Error(w, "Name and port can only be changed on the PC itself", http.StatusForbidden)
-			return
-		}
+		next.AccessKey = current.AccessKey
 		if err := s.apply(next); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 		writeJSON(w, s.overview())
 	})
+	m.HandleFunc("POST /api/update", func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") { // not by a foreign page's form
+			http.Error(w, "Invalid request", http.StatusBadRequest)
+			return
+		}
+		s.updates.show()
+		writeJSON(w, struct{}{})
+	})
 	m.HandleFunc("POST /api/firewall", func(w http.ResponseWriter, r *http.Request) {
-		// Raises the Windows administrator prompt, so only on the PC itself (and not by a foreign page's form).
-		if !onThisPC(r) || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
-			http.Error(w, "The firewall can only be opened on the PC itself", http.StatusForbidden)
+		// Raises the Windows administrator prompt, so not by a foreign page's form.
+		if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			http.Error(w, "Invalid request", http.StatusBadRequest)
 			return
 		}
 		s.mu.Lock()
@@ -610,9 +632,10 @@ func (s *server) routes() http.Handler {
 		}
 		writeJSON(w, struct{}{})
 	})
+	guarded := s.guard(m)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		m.ServeHTTP(w, r)
+		guarded.ServeHTTP(w, r)
 	})
 }
 
@@ -657,7 +680,17 @@ func loadSettings(file string) settings {
 	return s
 }
 
-func run(port int, open bool) error {
+// startLog opens the log file. It stays open until the process ends: a failed start is written after run has returned.
+func startLog(file string) (*os.File, error) {
+	logFile, err := os.OpenFile(file, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	log.SetOutput(io.MultiWriter(logFile, os.Stderr)) // the file first: there is no console
+	return logFile, nil
+}
+
+func run(port int, open, child bool) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -670,12 +703,13 @@ func run(port int, open bool) error {
 	if err = os.MkdirAll(data, 0o755); err != nil {
 		return err
 	}
-	logFile, err := os.OpenFile(filepath.Join(data, "server.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
+	if _, err = startLog(filepath.Join(data, "server.log")); err != nil {
 		return err
 	}
-	defer logFile.Close()
-	log.SetOutput(io.MultiWriter(logFile, os.Stderr)) // the file first: there is no console
+	var news *updates
+	if open {
+		news = startUpdates(exe, data, closeProgram)
+	}
 	job, err := killChildrenOnExit()
 	if err != nil {
 		log.Printf("Media processes are not tied to this program: %v", err)
@@ -683,7 +717,7 @@ func run(port int, open bool) error {
 	}
 	settingsFile := filepath.Join(data, "settings.json")
 	s := &server{media: media, settingsFile: settingsFile, settings: loadSettings(settingsFile),
-		channels: map[string]*channel{}, viewers: map[string]*viewer{}, system: startSystemSampler(job)}
+		channels: map[string]*channel{}, viewers: map[string]*viewer{}, system: startSystemSampler(job), updates: news}
 	if port != 0 {
 		s.settings.Port = port
 	}
@@ -698,10 +732,15 @@ func run(port int, open bool) error {
 	log.Printf("FastVideo OMT LANshare %s, %s %s, %.1f Mbit/s, frame rate %s", version, s.settings.Size, codecName(s.settings.Codec),
 		float64(s.settings.bitrate())/1e6, s.settings.FPS)
 	s.announce(s.settings)
-	if !open {
+	switch {
+	case child:
+		go s.report(os.Stdout)
+		waitForStop(os.Stdin)
+	case open:
+		showProgram(s.settings.Port, data)
+	default:
 		select {} // until the process is ended
 	}
-	showProgram(s.settings.Port, data)
 	log.Print("Stopped.")
 	return nil
 }
@@ -709,13 +748,15 @@ func run(port int, open bool) error {
 func main() {
 	port := flag.Int("port", 0, "HTTP (TCP) and media (UDP) port instead of the saved one")
 	noWindow := flag.Bool("no-browser", false, "run without the program window")
+	child := flag.Bool("child", false, "run as part of another program: no window, state on stdout, ends with stdin")
 	flag.Parse()
-	if !*noWindow && alreadyOpen() {
+	window := !*noWindow && !*child
+	if window && alreadyOpen() {
 		return
 	}
-	if err := run(*port, !*noWindow); err != nil {
+	if err := run(*port, window, *child); err != nil {
 		log.Print(err)
-		if !*noWindow {
+		if window {
 			messageBox(err.Error())
 		}
 		os.Exit(1)

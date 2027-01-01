@@ -2,6 +2,7 @@
 const $ = id => document.getElementById(id);
 let current = null;   // selected source {id, name}
 let peer = null, session = null, timer = null, generation = 0, hideTimer = null;
+let silent = false;   // sound switched off with the button; kept when the source changes
 
 // Per-device conveniences only; the page works without storage.
 const store = {
@@ -18,6 +19,33 @@ async function api(path, options = {}) {
   if (!response.ok) throw Object.assign(new Error(await response.text()), {status: response.status});
   return response.json();
 }
+
+// Without a valid access code every request ends with 401: ask for the code, then go on where we were.
+function askCode() {
+  disconnect();
+  if (document.fullscreenElement) document.exitFullscreen();
+  $('player').hidden = $('list').hidden = true;
+  $('login').hidden = false;
+  $('loginMessage').textContent = '';
+  $('code').value = '';
+  $('code').focus();
+}
+$('loginForm').onsubmit = async event => {
+  event.preventDefault();
+  if (!$('code').value.trim()) return $('code').focus();
+  try {
+    await api('/api/login', {method: 'POST', body: {code: $('code').value}});
+  } catch (error) {
+    $('loginMessage').textContent = error.status ? error.message : 'Server not reachable';
+    $('code').select();
+    return;
+  }
+  $('code').blur();
+  $('login').hidden = true;
+  if (current) return play(current);
+  $('list').hidden = false;
+  refresh();
+};
 
 async function refresh() {
   $('listMessage').textContent = 'Searching for sources…';
@@ -36,6 +64,7 @@ async function refresh() {
     if (!result.sources.length) notes.unshift('No sources found. Tap Refresh to search again.');
     $('listMessage').textContent = notes.join(' · ');
   } catch (error) {
+    if (error.status === 401) return askCode();
     $('listMessage').textContent = `Server not reachable (${error.message})`;
   }
 }
@@ -46,7 +75,7 @@ function play(source) {
   $('list').hidden = true;
   $('player').hidden = false;
   $('name').textContent = source.name;
-  $('video').muted = false;   // set inside the tap, so Safari allows sound
+  $('video').muted = silent;   // set inside the tap, so Safari allows sound
   showBar();
   fitBar();
   connect();
@@ -93,7 +122,10 @@ async function connect() {
   try {
     pc.addTransceiver('video', {direction: 'recvonly'});
     pc.addTransceiver('audio', {direction: 'recvonly'});
-    await pc.setLocalDescription(await pc.createOffer());
+    const offer = await pc.createOffer();
+    // Without "stereo=1" in its own offer a browser plays both channels mixed to one.
+    offer.sdp = offer.sdp.replace(/(a=fmtp:\d+ [^\r\n]*useinbandfec=1)(?![^\r\n]*;stereo=1)/g, '$1;stereo=1');
+    await pc.setLocalDescription(offer);
     await new Promise(resolve => {
       if (pc.iceGatheringState === 'complete') return resolve();
       pc.addEventListener('icegatheringstatechange', () => pc.iceGatheringState === 'complete' && resolve());
@@ -109,7 +141,9 @@ async function connect() {
     await pc.setRemoteDescription(answer);
     poll(mine);
   } catch (error) {
-    if (mine === generation) retry(error.message || 'Connection failed.');
+    if (mine !== generation) return;
+    if (error.status === 401) return askCode();
+    retry(error.message || 'Connection failed.');
   }
 }
 
@@ -126,6 +160,7 @@ async function poll(mine) {
     fitBar();
   } catch (error) {
     if (mine !== generation) return;
+    if (error.status === 401) return askCode();
     if (error.status === 404) return retry('Session ended.');
   }
   timer = setTimeout(() => poll(mine), 2000);
@@ -176,10 +211,23 @@ $('quality').onchange = () => {
   showBar();
   if (current) connect();
 };
-$('unmute').onclick = () => {
-  $('video').muted = false;
-  $('video').play().catch(() => {});
-  $('unmute').hidden = true;
+function setSound(on) {
+  silent = !on;
+  $('video').muted = silent;
+  if (on) $('video').play().catch(() => {});
+}
+$('unmute').onclick = () => setSound(true);
+$('mute').onclick = () => {
+  setSound($('video').muted);
+  $('mute').blur();
+};
+// The button shows the real state, also when the browser starts the picture without sound.
+$('video').onvolumechange = () => {
+  const muted = $('video').muted;
+  $('mute').classList.toggle('off', muted);
+  $('mute').setAttribute('aria-label', muted ? 'Sound off' : 'Sound on');
+  $('mute').title = muted ? 'Sound off' : 'Sound on';
+  if (!muted || silent) $('unmute').hidden = true;
 };
 $('fullscreen').onclick = () => {
   const element = $('player');

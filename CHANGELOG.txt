@@ -1,3 +1,12 @@
+FastVideo OMT LANshare 0.1.0.26
+Changes since 0.1.0.20
+
+- LANshare automatically checks for updates at startup. You choose when to install an update from the notification or setup page.
+- Fixed stereo playback in the browser. Left and right channels no longer mix to mono.
+- Fixed missing error details in server.log when LANshare fails to start.
+- Added a mute button and an optional access code for viewers. Settings are now available only on the host PC.
+- Added support for running LANshare inside FastVideo SDI-IO-OMT.
+
 fastvideo OMT LANshare 0.1.0.20
 Changes since 0.1.0.19
 

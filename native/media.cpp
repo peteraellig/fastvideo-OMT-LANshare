@@ -66,10 +66,20 @@ int testSender(int seconds,int width,int height,int fps,bool interlaced){
     omt_send_destroy(sender);return 0;
 }
 
+// Encodes a few empty pictures the way a viewer's stream starts: proves that card, driver and encoder are usable.
+int checkGpu(){
+    GpuVideo gpu(1920,1080,1280,720,50,1,4000000,OMTColorSpace_BT709,"h264_auto","p4");
+    const std::vector<uint8_t> grey(size_t(1920)*1080*2,128);size_t bytes=0;
+    for(int i=0;i<3;++i){gpu.encode(grey.data(),1920*2,int64_t(i)*1800,i==0,[&](const uint8_t*,size_t n,int64_t,bool){bytes+=n;});gpu.finish();}
+    if(!bytes)throw std::runtime_error("The video encoder of "+gpu.adapterName+" delivers nothing");
+    std::cout<<gpu.adapterName<<"\n";return 0;
+}
+
 int main(int argc,char** argv){try{
     const std::string first=argc>1?argv[1]:"";
     omt_setloggingcallback([](const char* s){std::cerr<<"OMT "<<s<<"\n";});
     if(first=="--version"){std::cout<<FVB_VERSION<<"\n";return 0;}
+    if(first=="--check-gpu")return checkGpu();
     if(first=="--list-omt"){
         for(int i=0;i<15;++i){int n=0;omt_discovery_getaddresses(&n);std::this_thread::sleep_for(std::chrono::milliseconds(100));}
         int n=0;char** list=omt_discovery_getaddresses(&n);for(int j=0;j<n;++j)std::cout<<list[j]<<"\n";return 0;

@@ -1,6 +1,6 @@
 'use strict';
 const $ = id => document.getElementById(id);
-let current = null, edited = false;
+let current = null, edited = false, accessEdited = false;
 
 const sizeNames = {proxy: 'Proxy 640×360', '720p': '720p', '1080p': '1080p', UHD: 'UHD'};
 const codecNames = {h264: 'H.264', h265: 'H.265'};
@@ -14,10 +14,13 @@ let ratesEdited = false;
 
 function show(data) {
   $('version').textContent = data.version;
+  $('update').classList.toggle('on', !!data.update);   // its place is always kept
+  if (data.update) $('update').textContent = `↑ Update ${data.update}`;
   showAddresses(data.addresses);
   for (const key of choices)
     if (document.activeElement !== $(key)) $(key).value = data[key];
   if (!edited) { $('name').value = data.name; $('port').value = data.port; }
+  if (!accessEdited) $('access').value = data.access;
   current = data;
   if (data.system) showSystem(data.system);
   const mbit = `up to ${round(data.mbit)} Mbit/s per viewer`;
@@ -27,7 +30,7 @@ function show(data) {
     option.textContent = `${bandwidthLabels[option.value]} (${round(data.bandwidthMbit[option.value])} Mbit/s`
       + `${bandwidthShares[option.value] ? ` · ${bandwidthShares[option.value]}` : ''})`;
   $('summary').textContent = `${sizeNames[data.size]} · ${codecNames[data.codec]} · ${fpsNames[data.fps]} · `
-    + `${bandwidthNames[data.bandwidth]}: ${mbit}`;
+    + `${bandwidthNames[data.bandwidth]}: ${mbit} · ${data.access ? 'with access code' : 'no access code'}`;
   showRates(data);
   $('firewallState').textContent = data.firewall ? `✓ Firewall: port ${data.port} is allowed`
     : `✗ Firewall: no rule for port ${data.port} yet`;
@@ -170,7 +173,8 @@ $('closeSettings').onclick = () => $('settingsWindow').close();
 $('settingsWindow').onclick = event => { if (event.target === $('settingsWindow')) $('settingsWindow').close(); };
 $('settingsWindow').onclose = () => {
   // Unsaved entries are dropped: the next status shows what is in use.
-  edited = ratesEdited = false;
+  edited = ratesEdited = accessEdited = false;
+  $('accessState').textContent = '';
   $('ratesState').textContent = '';
 };
 
@@ -179,6 +183,8 @@ async function call(options) {
   if (!response.ok) throw new Error(await response.text());
   show(await response.json());
 }
+
+$('update').onclick = () => fetch('/api/update', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}).catch(() => {});
 
 async function poll() {
   try { await call(); } catch { $('status').textContent = 'Program not reachable'; }
@@ -205,6 +211,22 @@ $('saveAddress').onclick = async () => {
     edited = false;
     if (moved) location.href = `http://localhost:${port}/setup`;
   } catch (error) { failed(error); }
+};
+
+$('access').oninput = () => { accessEdited = true; $('accessState').textContent = 'Not saved yet'; };
+$('saveAccess').onclick = async () => {
+  $('settingsMessage').textContent = '';
+  const code = $('access').value.trim();
+  if (code && code.length < 4) {
+    $('accessState').textContent = '✗ At least 4 characters';
+    return;
+  }
+  try {
+    await call(post({access: code}));
+    accessEdited = false;
+    $('access').value = current.access;
+    $('accessState').textContent = current.access ? 'Saved' : 'Saved: open to everyone';
+  } catch (error) { $('accessState').textContent = '✗ Not saved'; failed(error); }
 };
 
 $('firewall').onclick = async () => {

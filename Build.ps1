@@ -1,6 +1,6 @@
 # Builds bin\fvb-media.exe (C++, GPU) and bin\fvb.exe (Go server). Needs Visual Studio with C++ and a Go SDK.
 # All Go modules must already be in the module cache (GOPROXY=off), nothing is downloaded.
-param([string]$Go = 'Z:\FastvideoDirect\work\go-runtime\go\bin\go.exe',
+param([string]$Go = (Get-Command go.exe -ErrorAction Stop).Source,
       [switch]$SkipNative)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot

@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sync/atomic"
 	"syscall"
 	"unsafe"
 
@@ -27,7 +28,16 @@ var (
 	getWindowRect   = user32.NewProc("GetWindowRect")
 	setWindowPos    = user32.NewProc("SetWindowPos")
 	systemInfo      = user32.NewProc("SystemParametersInfoW")
+	postMessage     = user32.NewProc("PostMessageW")
 )
+
+var programWindow atomic.Uintptr
+
+// closeProgram is the click on the X of the program window.
+func closeProgram() {
+	const wmClose = 0x10
+	postMessage.Call(programWindow.Load(), wmClose, 0, 0)
+}
 
 func init() { runtime.LockOSThread() } // the window belongs to the main thread
 
@@ -96,6 +106,7 @@ func showProgram(port int, data string) {
 		return
 	}
 	defer w.Destroy()
+	programWindow.Store(uintptr(w.Window()))
 	w.SetSize(width, height, webview.HintFixed)
 	center(uintptr(w.Window()))
 	w.Navigate(url)

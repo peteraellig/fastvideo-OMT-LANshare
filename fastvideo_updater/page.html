@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Update</title>
+<style>
+  /* the look of the FastVideo programs: dark blue page, light blue edge; every text has its place, nothing moves */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0b2547; color: #fff; font: 15px/1.4 "Segoe UI", system-ui, sans-serif; user-select: none; overflow: hidden; }
+  body { display: flex; flex-direction: column; padding: 18px 22px 16px; }
+  h1 { margin: 0 0 2px; font-size: 20px; font-weight: 700; } p { margin: 0; } .dim { color: #d2e4fa; }
+  h1, .line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #name { font-weight: 600; margin-bottom: 12px; } #ask { height: 42px; } #warn { height: 42px; margin-top: 4px; font-weight: 600; color: #ffd84a; }
+  .track { height: 10px; margin-top: 10px; background: #0d2a4f; border: 1px solid #8cc4ff; border-radius: 5px; overflow: hidden; } .track i { display: block; height: 100%; width: 0; background: #8cc4ff; }
+  #state { height: 42px; margin-top: 6px; }
+  footer { margin-top: auto; display: flex; align-items: center; gap: 10px; } label { flex: 1; display: flex; align-items: center; gap: 8px; white-space: nowrap; } input { width: 17px; height: 17px; margin: 0; }
+  button { font: inherit; font-weight: 600; color: inherit; height: 36px; padding: 0 14px; min-width: 92px; background: #2a5a98; border: 1px solid #8cc4ff; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+  #install { background: #146b2a; border-color: #8fe6a6; } button:hover:enabled { border-color: #fff; } button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+</style>
+</head>
+<body>
+  <h1 id="title">Update</h1>
+  <p id="name" class="line dim"></p>
+  <p id="ask"></p>
+  <p id="warn"></p>
+  <div class="track"><i id="bar"></i></div>
+  <p id="state" role="status"></p>
+  <footer><label><input type="checkbox" id="again"> Ask at program start</label><button id="notes">What's new</button><button id="later" autofocus>Later</button><button id="install">Install</button></footer>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+let s = null, touched = 0;
+function draw() {
+  const busy = s.phase !== '', mb = Math.max(1, Math.round(s.size / 1e6));
+  put('title', `New version ${s.version}`);
+  put('name', s.name);
+  put('ask', `Do you want to install it? You have version ${s.current}. The download has ${mb} MB, your settings stay.`);
+  put('warn', s.note ? '⚠ ' + s.note : '');
+  $('bar').style.width = (s.phase === 'download' ? s.percent : busy ? 100 : 0) + '%';
+  put('state', s.phase === 'download' ? `Loading … ${s.percent} %` : s.phase === 'confirm' ? 'Windows asks for permission. Until then everything goes on running.'
+    : s.phase === 'leaving' ? 'The setup is running, the program closes now.' : s.error ? '⚠ ' + s.error : '');
+  $('notes').style.visibility = s.notes ? '' : 'hidden';
+  put('later', s.phase === 'download' ? 'Cancel' : 'Later');
+  $('later').disabled = s.phase === 'confirm' || s.phase === 'leaving';
+  $('install').disabled = busy;
+  if (Date.now() > touched + 1000) $('again').checked = s.ask;
+}
+async function poll() { s = await updState(); draw(); setTimeout(poll, 400); }
+$('later').onclick = () => s.phase === 'download' ? updCancel() : updClose();
+$('install').onclick = () => { $('install').disabled = true; updInstall(); };
+$('notes').onclick = () => updNotes();
+$('again').onchange = async () => { touched = Date.now(); try { await updAsk($('again').checked); } catch (e) { put('state', '⚠ ' + e); } };
+addEventListener('keydown', e => { if (e.key === 'Escape' && s && !s.phase) updClose(); });
+poll();
+</script>
+</body>
+</html>

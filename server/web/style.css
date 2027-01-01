@@ -20,8 +20,18 @@ h1 { margin: 0; line-height: 0; }
 .card p:last-child { margin-bottom: 0; }
 .muted, #listMessage, #info, #firewallState, .info { color: var(--muted); }
 .info { margin-left: auto; text-align: right; font-size: 14px; }
+#update { visibility: hidden; font-size: 13px; font-weight: 600; background: var(--orange); border-color: #fff; color: #111923; }
+#update.on { visibility: visible; }
 .credit span:first-child:not(:empty)::after { content: " | "; white-space: pre; }
 #clock { display: block; font-size: 24px; color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* Access code: one field in the middle, large enough for a finger. */
+#login { max-width: 480px; padding-top: 12vh; text-align: center; }
+#loginForm { margin-top: 28px; display: grid; grid-template-columns: 1fr auto; gap: 10px; text-align: left; }
+#loginForm label, #loginMessage { grid-column: 1 / -1; margin: 0; }
+#code { min-width: 0; font-size: 20px; }
+#loginMessage { color: #ff8a8a; }
+#loginMessage:empty { display: none; }
 
 #sources button { display: flex; gap: 12px; align-items: center; width: 100%; margin-bottom: 10px;
   padding: 18px 16px; text-align: left; overflow-wrap: anywhere; background: var(--card); border: 3px solid var(--line);
@@ -47,6 +57,13 @@ h1 { margin: 0; line-height: 0; }
 #bar select { color: var(--text); font-size: 16px; }
 #bar #quality { width: 6.2em; }
 #bar #audio { width: 7.6em; }
+/* Sound on/off: same size in both states; off is red and shows a cross. */
+#bar #mute { width: 48px; padding: 0; display: grid; place-items: center; }
+#mute svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#mute .speaker { fill: currentColor; }
+#mute .cross, #mute.off .waves { display: none; }
+#mute.off .cross { display: inline; }
+#bar #mute.off { background: #8f2f36; border-color: #ff8a8a; }
 /* One line each: nothing wraps, name and info shrink (fitBar) and are cut only at the smallest font. */
 #bar .now { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 #player #name, #info { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -67,6 +84,8 @@ h1 { margin: 0; line-height: 0; }
   #bar select { font-size: 15px; padding: 6px 8px; }
   #bar #quality { width: 5.4em; }
   #bar #audio { width: 6.4em; }
+  #bar #mute { width: 40px; }
+  #bar .word { display: none; }   /* the speaker button beside it says the same */
   /* "Full screen" is too long for one row on a phone. */
   #fullscreen { font-size: 0; padding: 6px 10px; }
   #fullscreen::after { content: "Full"; font-size: 15px; }
@@ -92,7 +111,13 @@ dialog h2 { margin: 14px 0 6px; font-size: 15px; color: var(--muted); text-trans
   border-top: 1px solid var(--line); padding-top: 10px; }
 dialog p { margin: 0 0 6px; }
 .small { font-size: 13px; }
-#settingsWindow { width: min(700px, 94vw); }
+#settingsWindow { width: min(740px, 94vw); max-height: 97vh; }
+/* Compact, so that all settings fit into the program window without scrolling. */
+#settingsWindow .inner { padding: 10px 18px; }
+#settingsWindow h2 { margin: 8px 0 4px; padding-top: 6px; }
+#settingsWindow p { margin-bottom: 3px; }
+#settingsWindow #rates { margin-bottom: 4px; }
+#settingsWindow #rates td { padding-top: 1px; padding-bottom: 1px; }
 #rates { border-collapse: collapse; margin-bottom: 8px; }
 #rates th, #rates td { padding: 2px 14px 2px 0; text-align: left; font-weight: normal; }
 #rates th { color: var(--muted); }
@@ -108,6 +133,7 @@ dialog p { margin: 0 0 6px; }
 #message:empty { display: none; }
 #setupLink { margin-left: 16px; }
 input#port { width: 7em; }
+input#access { width: 14em; }
 input#name { width: 10em; margin-right: 2px; }
 #rate { display: block; }
 
